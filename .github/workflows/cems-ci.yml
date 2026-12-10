@@ -1,0 +1,51 @@
+name: CEMS CI
+
+on:
+  push:
+    branches: [ main, lesson-10 ]
+  pull_request:
+    branches: [ main, lesson-10 ]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore CampusEvents.sln
+
+      - name: Build Release
+        run: dotnet build CampusEvents.sln -c Release --no-restore
+
+      - name: Run Automated Tests
+        run: dotnet test CampusEvents.sln -c Release --no-build
+
+      - name: Publish Release
+        run: dotnet publish CampusEvents.csproj -c Release --no-build -o ./publish
+
+      - name: Package Release ZIP
+        run: |
+          cd publish
+          zip -r ../cems-release.zip .
+          cd ..
+          sha256sum cems-release.zip > cems-release.sha256
+
+      - name: Upload Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cems-release-${{ github.sha }}
+          path: |
+            cems-release.zip
+            cems-release.sha256
