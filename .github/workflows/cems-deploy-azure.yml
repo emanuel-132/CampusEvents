@@ -1,0 +1,49 @@
+name: CEMS Azure Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, lesson-10 ]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/cems-ci.yml
+    permissions:
+      contents: read
+
+  deploy:
+    name: Deploy tested Release ZIP to Azure
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download Release Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cems-release-${{ github.sha }}
+          path: deploy_package
+
+      - name: Login to Azure (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: ./deploy_package/cems-release.zip
+
+      - name: Verify Live HTTPS Catalog
+        run: |
+          curl --fail --show-error --silent --location \
+            --retry 5 --retry-delay 10 --max-time 30 \
+            "https://cesmapp-adheeaa7f2afh7d8.spaincentral-01.azurewebsites.net/Events" \
+            --output /dev/null
